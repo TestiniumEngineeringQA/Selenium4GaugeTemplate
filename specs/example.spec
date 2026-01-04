@@ -1,28 +1,12 @@
 # Testinium Web
 
-## Add Product to Basket
-tags:addProductToBasketttt
-* Go to "https://www.amazon.com.tr/" address
-* Search product and add to basket
-* go basket
-* proceed to retail checkout
-* check login page
+Kayıt ol-Kayıt ol sayfasından login sayfasına geçiş
+---------------------------------------------------
+Tags: KayitOlKayitOlSayfasindanLoginSayfasınaGecis
 
-## Delete product
-tags:delete product and check
-* Go to "https://www.amazon.com.tr/" address
-* Search product and add to basket
-* go basket
-* delete product and check
-* check login page
+* "https://account.testinium.com/uaa/login" sayfasına gelinir
+* Sign up sayfasına gelinir
+* Sign up kontrolü yapılır
+* Login sayfasına gelinir
 
-## Go to
-tags:Go to
-* Go to "https://www.amazon.com.tr/" address
-* Wait "30" seconds
-* takescreenshot
 
-## Go to2
-tags:Go to2
-* Go to "https://www.amazon.com.tr/" address
-* Wait "30" seconds

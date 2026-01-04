@@ -3,7 +3,7 @@ package com.testinium.step;
 import com.testinium.base.BaseTest;
 import com.testinium.model.ElementInfo;
 import com.thoughtworks.gauge.Step;
-import org.apache.log4j.PropertyConfigurator;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Assertions;
 import org.openqa.selenium.*;
 import org.openqa.selenium.interactions.Actions;
@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@Slf4j
 public class BaseSteps extends BaseTest {
 
 
@@ -32,7 +33,9 @@ public class BaseSteps extends BaseTest {
     private String compareText;
 
     public BaseSteps() {
-        initMap(getFileList());
+        // Driver BeforeSuite'de init edilir; burada sadece referans alıyoruz.
+        this.driver = BaseTest.getDriver();
+        this.actions = BaseTest.getActions();
     }
 
     WebElement findElement(String key) {
@@ -148,17 +151,6 @@ public class BaseSteps extends BaseTest {
         executor.executeScript("arguments[0].click();", element);
     }
 
-    @Step({"Wait <value> seconds",
-            "<int> saniye bekle"})
-    public void waitBySeconds(int seconds) {
-        try {
-            logger.info(seconds + " saniye bekleniyor.");
-            Thread.sleep(seconds * 1000);
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
-    }
-
     @Step({"takescreenshot"})
     public void takescreenshot() {
         try {
@@ -221,12 +213,6 @@ public class BaseSteps extends BaseTest {
         assertTrue(findElement(key).isDisplayed(), "Aranan element bulunamadı");
     }
 
-    @Step({"Go to <url> address",
-            "<url> adresine git"})
-    public void goToUrl(String url) {
-        driver.get(url);
-        logger.info(url + " adresine gidiliyor.");
-    }
 
     @Step({"Wait for element to load with css <css>",
             "Elementin yüklenmesini bekle css <css>"})
@@ -991,6 +977,143 @@ public class BaseSteps extends BaseTest {
         actions.click();
         actions.build().perform();
         logger.info(key + " elementine odaklanıldı.");
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    @Step({"Go to <url> address",
+            "<url> adresine git"})
+    public void goToUrl(String url) {
+        driver.get(url);
+        log.info(url + " adresine gidiliyor.");
+    }
+
+    @Step({"Wait <seconds> seconds", "<seconds> saniye bekle"})
+    public void waitBySeconds(int seconds) {
+        try {
+            logger.info("{} seconds waiting...", seconds);
+            Thread.sleep(seconds * 1000L);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Wait interrupted", e);
+        }
+    }
+
+    // -------------------- Assertions --------------------
+
+    @Step("Verify that page title contains <text>")
+    public void verifyTitleContains(String text) {
+        String title = driver().getTitle();
+        logger.info("Title = {}", title);
+        assertNotNull(title);
+        assertTrue(title.toLowerCase().contains(text.toLowerCase()),
+                "Expected title to contain: " + text + " but was: " + title);
+    }
+
+    @Step("Verify that current URL contains <text>")
+    public void verifyUrlContains(String text) {
+        String url = driver().getCurrentUrl();
+        logger.info("URL = {}", url);
+        assertNotNull(url);
+        assertTrue(url.toLowerCase().contains(text.toLowerCase()),
+                "Expected URL to contain: " + text + " but was: " + url);
+    }
+
+    // -------------------- Element actions (By: xpath / css / id / name) --------------------
+
+    @Step("Verify element is visible by <by> <locator>")
+    public void verifyElementVisible(String by, String locator) {
+        WebElement el = find(by, locator, 15);
+        assertTrue(el.isDisplayed(), "Element is not displayed: " + by + "=" + locator);
+    }
+
+    @Step("Click element by <by> <locator>")
+    public void clickElement(String by, String locator) {
+        WebElement el = find(by, locator, 15);
+        el.click();
+    }
+
+    @Step("Type <text> into element by <by> <locator>")
+    public void typeInto(String text, String by, String locator) {
+        WebElement el = find(by, locator, 15);
+        el.clear();
+        el.sendKeys(text);
+    }
+
+    @Step("Press Enter key")
+    public void pressEnter() {
+        driver().switchTo().activeElement().sendKeys(Keys.ENTER);
+    }
+
+    // -------------------- Cookie accept (safe) --------------------
+
+    @Step("If cookie consent is visible, accept cookies")
+    public void acceptCookiesIfVisible() {
+        // Amazon TR cookie button selectors can change; keep it defensive
+        By[] possibleButtons = new By[] {
+                By.id("sp-cc-accept"),
+                By.cssSelector("input#sp-cc-accept"),
+                By.xpath("//input[@id='sp-cc-accept']"),
+                By.xpath("//button[contains(.,'Kabul') or contains(.,'Accept')]")
+        };
+
+        for (By by : possibleButtons) {
+            try {
+                WebElement btn = driver().findElement(by);
+                if (btn.isDisplayed()) {
+                    logger.info("Cookie consent found. Clicking: {}", by);
+                    btn.click();
+                    return;
+                }
+            } catch (NoSuchElementException ignored) {}
+        }
+        logger.info("Cookie consent not found or not visible.");
+    }
+
+    // -------------------- Helpers --------------------
+
+    private WebElement find(String by, String locator, int timeoutSeconds) {
+        By sel = toBy(by, locator);
+        logger.info("Finding element: {}={}", by, locator);
+        return new WebDriverWait(driver(), Duration.ofSeconds(timeoutSeconds))
+                .until(ExpectedConditions.visibilityOfElementLocated(sel));
+    }
+
+    private By toBy(String by, String locator) {
+        String key = by.trim().toLowerCase();
+        switch (key) {
+            case "id": return By.id(locator);
+            case "name": return By.name(locator);
+            case "css":
+            case "cssselector": return By.cssSelector(locator);
+            case "xpath": return By.xpath(locator);
+            default:
+                throw new IllegalArgumentException("Unsupported locator type: " + by + " (use id, name, css, xpath)");
+        }
     }
 
 

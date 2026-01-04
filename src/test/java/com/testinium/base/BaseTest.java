@@ -1,179 +1,163 @@
 package com.testinium.base;
 
-
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.testinium.driver.TestiniumSeleniumDriver;
 import com.testinium.model.ElementInfo;
-import com.thoughtworks.gauge.AfterScenario;
-import com.thoughtworks.gauge.BeforeScenario;
-//import org.apache.commons.lang.StringUtils;
-
+import com.thoughtworks.gauge.AfterSuite;
+import com.thoughtworks.gauge.BeforeSuite;
+import lombok.extern.slf4j.Slf4j;
 import org.openqa.selenium.WebDriver;
-import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeOptions;
-import org.openqa.selenium.firefox.FirefoxDriver;
-import org.openqa.selenium.firefox.FirefoxOptions;
-import org.openqa.selenium.firefox.FirefoxProfile;
 import org.openqa.selenium.interactions.Actions;
-import org.openqa.selenium.remote.DesiredCapabilities;
-import org.openqa.selenium.remote.RemoteWebDriver;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.lang.reflect.Type;
-import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
 
-
+@Slf4j
 public class BaseTest {
 
     protected static WebDriver driver;
     protected static Actions actions;
-    protected Logger logger = LoggerFactory.getLogger(getClass());
-    DesiredCapabilities capabilities;
-    ChromeOptions chromeOptions;
-    FirefoxOptions firefoxOptions;
-
-    String browserName = "chrome";
-    String selectPlatform = "mac";
 
     private static final String DEFAULT_DIRECTORY_PATH = "elementValues";
-    ConcurrentMap<String, Object> elementMapList = new ConcurrentHashMap<>();
+    private static final ConcurrentMap<String, Object> elementMap = new ConcurrentHashMap<>();
+    private static volatile boolean elementsInitialized = false;
 
-    /**
-     *
-     */
-    @BeforeScenario
+    @BeforeSuite
     public void setUp() {
-        logger.info("************************************  BeforeScenario  ************************************");
+        log.info("========== Gauge BeforeSuite: Initializing Testinium WebDriver ==========");
+
         try {
-                logger.info("************************************   Testiniumda test ayağa kalkacak   ************************************");
-                ChromeOptions options = new ChromeOptions();
-                //capabilities = DesiredCapabilities.chrome();
+            String remoteUrl = getEnvOrDefault("SELENIUM_REMOTE_URL", "http://172.25.1.110:4444/wd/hub");
+            String testiniumKey = getEnvOrDefault("TESTINIUM_KEY", "varsayilan_deger");
 
-                //options.setExperimentalOption("w3c", false);
-                options.addArguments("disable-translate");
-                options.addArguments("--disable-notifications");
-                options.addArguments("--disable-web-security");
-                options.addArguments("--allow-running-insecure-content");
-                options.addArguments("--allow-cross-origin-auth-prompt");
+            ChromeOptions options = buildChromeOptions(testiniumKey);
 
-                Map<String, Object> prefs = new HashMap<>();
-                options.setExperimentalOption("prefs", prefs);
-                DesiredCapabilities capabilities = new DesiredCapabilities();
+            driver = new TestiniumSeleniumDriver(new URL(remoteUrl), options);
+            actions = new Actions(driver);
 
-                //  capabilities.setCapability(ChromeOptions.CAPABILITY, options);
-               // capabilities.setCapability("key", System.getenv("key"));
-                String keyValue = System.getenv("key");
-                if (keyValue == null) {
-                    keyValue = "varsayilan_deger";
-                    System.err.println("Environment variable 'key' is not set. Using default value: " + keyValue);
-                }
-                options.setCapability("testinium:key", keyValue);
-                capabilities.setCapability(ChromeOptions.CAPABILITY, options);
+            // Load element repository once (safe)
+            initElementsOnce();
 
-
-                browserName = System.getenv("browser");
-                //driver = new RemoteWebDriver(new URL("http://172.25.1.110:4444/wd/hub"), capabilities);
-                driver = new TestiniumSeleniumDriver(new URL("http://172.25.1.110:4444/wd/hub"), capabilities);
-                Thread.sleep(5000);
-                //driver = new RemoteWebDriver(new URL("http://hub.testinium.io/wd/hub"), capabilities);
-                actions = new Actions(driver);
-        } catch (MalformedURLException e) {
-            e.printStackTrace();
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
+            log.info("WebDriver initialized successfully. Remote URL: {}", remoteUrl);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to initialize Testinium WebDriver", e);
         }
     }
 
-
-    @AfterScenario
+    @AfterSuite
     public void tearDown() {
-        driver.quit();
+        log.info("========== Gauge AfterSuite: Quitting WebDriver ==========");
+        if (driver != null) {
+            driver.quit();
+            driver = null;
+        }
     }
 
-    public void initMap(File[] fileList) {
-        Type elementType = new TypeToken<List<ElementInfo>>() {
-        }.getType();
+    private ChromeOptions buildChromeOptions(String testiniumKey) {
+        ChromeOptions options = new ChromeOptions();
+        options.addArguments("disable-translate");
+        options.addArguments("--disable-notifications");
+        options.addArguments("--disable-web-security");
+        options.addArguments("--allow-running-insecure-content");
+        options.addArguments("--allow-cross-origin-auth-prompt");
+
+        Map<String, Object> prefs = new HashMap<>();
+        options.setExperimentalOption("prefs", prefs);
+
+        options.setCapability("testinium:key", testiniumKey);
+        return options;
+    }
+
+    private String getEnvOrDefault(String name, String defaultValue) {
+        String value = System.getenv(name);
+        if (value == null || value.trim().isEmpty()) {
+            log.warn("Environment variable '{}' is not set. Using default value: {}", name, defaultValue);
+            return defaultValue;
+        }
+        return value.trim();
+    }
+
+    // ---------- Element Repository (JSON) ----------
+
+    private static synchronized void initElementsOnce() {
+        if (elementsInitialized) return;
+
+        File[] fileList = getFileListStatic();
+        if (fileList.length == 0) {
+            log.warn("No element JSON files found under classpath folder '{}'. Skipping element repository init.", DEFAULT_DIRECTORY_PATH);
+            elementsInitialized = true; // prevent repeated scanning
+            return;
+        }
+
+        initElementMapStatic(fileList);
+        elementsInitialized = true;
+
+        log.info("Element repository initialized. Total keys: {}", elementMap.size());
+    }
+
+    private static void initElementMapStatic(File[] fileList) {
+        Type elementType = new TypeToken<List<ElementInfo>>() {}.getType();
         Gson gson = new Gson();
-        List<ElementInfo> elementInfoList = null;
+
         for (File file : fileList) {
             try {
-                elementInfoList = gson
-                        .fromJson(new FileReader(file), elementType);
-                elementInfoList.parallelStream()
-                        .forEach(elementInfo -> elementMapList.put(elementInfo.getKey(), elementInfo));
+                List<ElementInfo> elementInfoList = gson.fromJson(new FileReader(file), elementType);
+                if (elementInfoList == null) continue;
+
+                for (ElementInfo elementInfo : elementInfoList) {
+                    elementMap.put(elementInfo.getKey(), elementInfo);
+                }
             } catch (FileNotFoundException e) {
-                logger.warn("{} not found", e);
+                log.warn("Element file not found: {}", file.getName(), e);
+            } catch (Exception e) {
+                log.warn("Failed to parse element file: {}", file.getName(), e);
             }
         }
     }
 
-    public File[] getFileList() {
-        File[] fileList = new File(
-                this.getClass().getClassLoader().getResource(DEFAULT_DIRECTORY_PATH).getFile())
-                .listFiles(pathname -> !pathname.isDirectory() && pathname.getName().endsWith(".json"));
-        if (fileList == null) {
-            logger.warn(
-                    "File Directory Is Not Found! Please Check Directory Location. Default Directory Path = {}",
-                    DEFAULT_DIRECTORY_PATH);
-            throw new NullPointerException();
+    private static File[] getFileListStatic() {
+        URL url = BaseTest.class.getClassLoader().getResource(DEFAULT_DIRECTORY_PATH);
+        if (url == null) {
+            log.warn("Element directory not found on classpath: {}", DEFAULT_DIRECTORY_PATH);
+            return new File[0];
         }
-        return fileList;
+
+        File[] fileList = new File(url.getFile())
+                .listFiles(pathname -> !pathname.isDirectory() && pathname.getName().endsWith(".json"));
+
+        return fileList != null ? fileList : new File[0];
     }
 
-    /**
-     * Set Chrome options
-     *
-     * @return the chrome options
-     */
 
-    public ChromeOptions chromeOptions() {
-        // Chrome sürücü seçeneklerini yapılandırma (isteğe bağlı)
-        ChromeOptions options = new ChromeOptions();
-        options.addArguments("--remote-allow-origins=*");
-        // İhtiyaca göre seçenekleri ekleyin
-        return options;
-
+    public static WebDriver getDriver() {
+        return driver;
     }
 
-    private FirefoxOptions firefoxOptions() {
-        // Firefox sürücü seçeneklerini yapılandırma (isteğe bağlı)
-        FirefoxOptions options = new FirefoxOptions();
-        // İhtiyaca göre seçenekleri ekleyin
-        return options;
+    public static Actions getActions() {
+        return actions;
     }
 
-    /**
-     * Set Firefox options
-     *
-     * @return the firefox options
-     */
-
-
-    public ElementInfo findElementInfoByKey(String key) {
-        return (ElementInfo) elementMapList.get(key);
+    public static ElementInfo findElementInfoByKey(String key) {
+        Object v = elementMap.get(key);
+        return (v instanceof ElementInfo) ? (ElementInfo) v : null;
     }
 
-    public void saveValue(String key, String value) {
-        elementMapList.put(key, value);
+    public static void saveValue(String key, String value) {
+        elementMap.put(key, value);
     }
 
-    public String getValue(String key) {
-        return elementMapList.get(key).toString();
+    public static String getValue(String key) {
+        Object v = elementMap.get(key);
+        return v != null ? v.toString() : null;
     }
-
 }
-
-
-
