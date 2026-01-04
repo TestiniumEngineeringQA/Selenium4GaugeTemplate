@@ -1,8 +1,8 @@
 # Testinium Web
 
-Kayıt ol-Kayıt ol sayfasından login sayfasına geçiş
+Register
 ---------------------------------------------------
-Tags: KayitOlKayitOlSayfasindanLoginSayfasınaGecis
+Tags: Register
 
 * "https://account.testinium.com/uaa/login" sayfasına gelinir
 * Sign up sayfasına gelinir
