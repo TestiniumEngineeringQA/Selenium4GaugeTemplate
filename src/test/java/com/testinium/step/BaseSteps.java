@@ -19,14 +19,14 @@ public class BaseSteps extends BaseTest {
 
 
     public BaseSteps() {
-        // Driver BeforeSuite'de init edilir; burada sadece referans alıyoruz.
         this.driver = BaseTest.getDriver();
         this.actions = BaseTest.getActions();
     }
 
     WebElement findElement(String key) {
         By infoParam = getElementInfoToBy(findElementInfoByKey(key));
-        WebDriverWait webDriverWait = new WebDriverWait(driver, Duration.ofSeconds(60));        WebElement webElement = webDriverWait
+        WebDriverWait webDriverWait = new WebDriverWait(driver, Duration.ofSeconds(60));
+        WebElement webElement = webDriverWait
                 .until(ExpectedConditions.presenceOfElementLocated(infoParam));
         ((JavascriptExecutor) driver).executeScript(
                 "arguments[0].scrollIntoView({behavior: 'smooth', block: 'center', inline: 'center'})",
@@ -60,12 +60,6 @@ public class BaseSteps extends BaseTest {
     private void hoverElement(WebElement element) {
         actions.moveToElement(element).build().perform();
     }
-
-
-
-
-
-
 
     @Step({"Go to <url> address",
             "<url> adresine git"})
@@ -109,19 +103,4 @@ public class BaseSteps extends BaseTest {
         }
     }
 
-
-
-
-
-
 }
-
-
-
-
-
-
-
-
-
-
